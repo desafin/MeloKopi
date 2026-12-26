@@ -1,0 +1,31 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# MeloKopi output and local test material.
+# Songs, stems and anything derived from them (MIDI, .ustx) are someone else's
+# copyrighted work most of the time. Keep them out of the repository.
+melokopi-out/
+samples/
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.ogg
+*.opus
+*.mid
+*.ustx
+
+# Model weights are downloaded at run time and are never committed.
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.oudep

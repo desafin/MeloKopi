@@ -1,0 +1,75 @@
+[project]
+name = "melokopi"
+version = "0.1.0"
+description = "Turn the vocal melody of a song into an editable OpenUtau project (.ustx)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.12"
+keywords = ["openutau", "ustx", "singing-voice-synthesis", "melody-extraction", "diffsinger"]
+classifiers = [
+    "Environment :: Console",
+    "Environment :: GPU :: NVIDIA CUDA",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+]
+dependencies = [
+    "numpy>=1.26",
+    "soundfile>=0.12",
+    "soxr>=0.5",
+    "ruamel.yaml>=0.18",
+    "mido>=1.3",
+    # Note transcription (GAME) runs on ONNX Runtime. The GPU build also contains the CPU provider.
+    # The extras pull in the CUDA libraries it needs that PyTorch does not ship (cuRAND).
+    "onnxruntime-gpu[cuda,cudnn]>=1.21; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "onnxruntime>=1.21; sys_platform != 'linux' or platform_machine != 'x86_64'",
+    # Vocal separation and beat tracking run on PyTorch.
+    "torch>=2.1",
+    "torchaudio>=2.1",
+    "demucs>=4.1",
+    "beat-this>=1.0",
+]
+
+[project.scripts]
+melokopi = "melokopi.cli:main"
+
+[project.urls]
+Repository = "https://github.com/desafin/MeloKopi"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+# Platforms the lock file is resolved for. Only Linux x86_64 is tested.
+# Intel macOS is left out: demucs pins an old PyTorch there that the other
+# dependencies no longer support.
+environments = [
+    "sys_platform == 'linux'",
+    "sys_platform == 'win32'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/melokopi"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "models: needs downloaded model weights and is skipped unless MELOKOPI_TEST_MODELS=1",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
