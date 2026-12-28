@@ -22,9 +22,8 @@ jobs:
           # Ubuntu 24.04 has glibc 2.39. The prebuilt ONNX Runtime needs 2.38, so nothing
           # older can be supported.
           - { name: linux-x86_64, os: ubuntu-24.04, untested: false }
-          # Nobody has run these two yet. They are built so that someone can try them.
+          # Nobody has run this one yet. It is built so that someone can try it.
           - { name: windows-x86_64, os: windows-latest, untested: true }
-          - { name: macos-arm64, os: macos-latest, untested: true }
     steps:
       - uses: actions/checkout@v4
       # The compiler the programs were tested with, the same as in ci.yml.

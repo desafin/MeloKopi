@@ -674,8 +674,6 @@ impl eframe::App for App {
 fn open_folder(folder: &Path) {
     let program = if cfg!(target_os = "windows") {
         "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
     } else {
         "xdg-open"
     };
