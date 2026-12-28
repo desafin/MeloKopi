@@ -28,7 +28,7 @@
 
 - **Linux x86_64**: glibc 2.39 이상이 필요해요 (Ubuntu 24.04 이상). 시험한 환경이에요.
 - **Windows x86_64**: 자동으로 빌드만 해 두었고, 실제로 실행해 보지는 못했어요.
-- macOS는 지원하지 않아요.
+- **macOS**: 지원하지 않아요. macOS용 파일은 만들지 않아요.
 - GPU는 쓰지 않아요. CPU만으로 3분짜리 곡을 1분쯤에 변환해요 (16코어 노트북 기준 약 50초).
 - [ffmpeg](https://ffmpeg.org)는 없어도 돼요. mp3, m4a, flac, ogg, wav, aiff는 프로그램이 직접 읽어요. 그 밖의 형식(opus, 동영상 파일 등)이나 5.1채널 음원은 ffmpeg가 설치되어 있으면 읽어요.
 
@@ -197,6 +197,8 @@ cargo build --release
 `target/release/melokopi`와 `target/release/melokopi-gui`가 만들어져요. 빌드할 때 ONNX Runtime 라이브러리를 내려받아 실행 파일 안에 넣어요.
 
 ## 개발
+
+지원하는 운영체제는 Linux와 Windows예요. macOS는 지원하지 않는 것이 방침이에요. 그래서 macOS용 빌드, macOS에서만 쓰이는 코드, macOS용 의존성은 넣지 않아요.
 
 ```
 crates/melokopi-core   모델이 필요 없는 부분: 템포 격자, 구간 나누기, 노트 배치, .ustx와 MIDI 쓰기
