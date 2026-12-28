@@ -1,7 +1,10 @@
 //! Everything the window says, in Korean and in English.
 
+use melokopi::audio::{AudioError, Remedy};
 use melokopi::models::{ModelSpec, NoteModel};
 use melokopi::pipeline::{self, Step, Warning, general};
+use melokopi::runtime::ModelError;
+use melokopi_core::timeline::GridError;
 
 /// The language of the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -386,9 +389,79 @@ impl Lang {
         )
     }
 
-    /// What went wrong. The details come from the engine and are in English.
+    /// What went wrong. What the system or a library says about it stays as they say it.
     pub fn error(self, error: &pipeline::Error) -> String {
-        error.to_string()
+        let Lang::Ko = self else {
+            return error.to_string();
+        };
+        match error {
+            pipeline::Error::Audio(error) => match error {
+                AudioError::NotFound(path) => {
+                    format!("파일을 찾을 수 없어요: {}", path.display())
+                }
+                AudioError::Unreadable { name, reason, hint } => format!(
+                    "{name} 파일을 오디오로 읽지 못했어요: {reason}. {}",
+                    match hint {
+                        Remedy::Ffmpeg => "ffmpeg를 설치하면 더 많은 형식을 읽을 수 있어요.",
+                        Remedy::FfmpegOrStereo =>
+                            "ffmpeg를 설치하거나, 먼저 스테레오로 변환해 보세요.",
+                    }
+                ),
+                AudioError::Empty(name) => format!("{name} 파일에 소리가 들어 있지 않아요."),
+                AudioError::Ffmpeg { name, detail } => {
+                    format!("ffmpeg가 {name} 파일을 읽지 못했어요: {detail}")
+                }
+                AudioError::Write { path, reason } => {
+                    format!("{} 파일을 저장하지 못했어요: {reason}", path.display())
+                }
+            },
+            pipeline::Error::Model(error) => match error {
+                ModelError::Download { url, reason } => format!(
+                    "모델을 내려받지 못했어요. 인터넷 연결을 확인하고 다시 시도해 보세요.\n\
+                     {url}: {reason}"
+                ),
+                ModelError::Checksum { url } => format!(
+                    "내려받은 모델 파일이 기대한 것과 달라서 버렸어요. 다시 시도해 보세요. \
+                     계속 실패하면 공개된 파일이 바뀌었을 수 있어요.\n{url}"
+                ),
+                ModelError::Archive(detail) => {
+                    format!("내려받은 모델 파일을 쓸 수 없어요.\n{detail}")
+                }
+                ModelError::Unreadable { path, reason } => {
+                    format!("{path} 파일을 읽지 못했어요: {reason}")
+                }
+                ModelError::Write { path, reason } => {
+                    format!("{path} 파일을 저장하지 못했어요: {reason}")
+                }
+                ModelError::Load { what, reason } => {
+                    format!("모델 파일({what})을 불러오지 못했어요: {reason}")
+                }
+                ModelError::Run { what, reason } => {
+                    format!("모델({what})을 실행하지 못했어요: {reason}")
+                }
+                ModelError::Unsupported(detail) => {
+                    format!("이 프로그램이 지원하지 않는 설정이에요.\n{detail}")
+                }
+                ModelError::Cancelled => self.cancelled().into(),
+            },
+            pipeline::Error::Grid(error) => format!(
+                "템포 격자를 만들지 못했어요: {}",
+                match error {
+                    GridError::Tempo => "템포는 0보다 커야 해요.",
+                    GridError::TempoChanges => "템포 변화의 순서나 값이 올바르지 않아요.",
+                    GridError::BeatsPerBar => "한 마디에는 박이 하나 이상 있어야 해요.",
+                    GridError::BpmWithFollow =>
+                        "BPM을 직접 정하면 박자를 따라가는 템포 맵을 함께 쓸 수 없어요.",
+                    GridError::NoTempo =>
+                        "박자가 시간 순서대로 이어지지 않아서 템포를 잴 수 없어요.",
+                    GridError::QuantizeTooFine => "음표 맞춤 단위가 너무 촘촘해요.",
+                }
+            ),
+            pipeline::Error::Write { path, reason } => {
+                format!("{} 파일을 저장하지 못했어요: {reason}", path.display())
+            }
+            pipeline::Error::Cancelled => self.cancelled().into(),
+        }
     }
 
     pub fn warning(self, warning: &Warning) -> String {
@@ -453,6 +526,164 @@ impl Lang {
                 general(*bpm),
                 agreement * 100.0
             ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    fn has_korean(text: &str) -> bool {
+        text.chars().any(|c| ('가'..='힣').contains(&c))
+    }
+
+    fn errors() -> Vec<pipeline::Error> {
+        let audio = [
+            AudioError::NotFound(PathBuf::from("song.mp3")),
+            AudioError::Unreadable {
+                name: "song.xyz".into(),
+                reason: "unknown format".into(),
+                hint: Remedy::Ffmpeg,
+            },
+            AudioError::Unreadable {
+                name: "surround.wav".into(),
+                reason: "it has more than two channels".into(),
+                hint: Remedy::FfmpegOrStereo,
+            },
+            AudioError::Empty("silence.wav".into()),
+            AudioError::Ffmpeg {
+                name: "song.wma".into(),
+                detail: "Invalid data".into(),
+            },
+            AudioError::Write {
+                path: PathBuf::from("out/vocals.wav"),
+                reason: "disk full".into(),
+            },
+        ];
+        let model = [
+            ModelError::Download {
+                url: "https://example.invalid/model".into(),
+                reason: "timeout".into(),
+            },
+            ModelError::Checksum {
+                url: "https://example.invalid/model".into(),
+            },
+            ModelError::Archive("The archive cannot be used".into()),
+            ModelError::Unreadable {
+                path: "config.json".into(),
+                reason: "not found".into(),
+            },
+            ModelError::Write {
+                path: "model.onnx".into(),
+                reason: "disk full".into(),
+            },
+            ModelError::Load {
+                what: "encoder.onnx".into(),
+                reason: "broken".into(),
+            },
+            ModelError::Run {
+                what: "Demucs",
+                reason: "out of memory".into(),
+            },
+            ModelError::Unsupported("No GPU".into()),
+        ];
+        let grid = [
+            GridError::Tempo,
+            GridError::TempoChanges,
+            GridError::BeatsPerBar,
+            GridError::BpmWithFollow,
+            GridError::NoTempo,
+            GridError::QuantizeTooFine,
+        ];
+        let mut errors: Vec<pipeline::Error> = Vec::new();
+        errors.extend(audio.into_iter().map(pipeline::Error::Audio));
+        errors.extend(model.into_iter().map(pipeline::Error::Model));
+        errors.extend(grid.into_iter().map(pipeline::Error::Grid));
+        errors.push(pipeline::Error::Write {
+            path: PathBuf::from("out/song.ustx"),
+            reason: "read-only".into(),
+        });
+        errors
+    }
+
+    #[test]
+    fn every_error_is_said_in_both_languages() {
+        for error in errors() {
+            let korean = Lang::Ko.error(&error);
+            assert!(has_korean(&korean), "{korean}");
+            let english = Lang::En.error(&error);
+            assert_eq!(english, error.to_string());
+            assert!(!has_korean(&english), "{english}");
+        }
+    }
+
+    #[test]
+    fn an_error_keeps_its_details_in_korean() {
+        let all = errors();
+        let text = Lang::Ko.error(&all[1]);
+        for detail in ["song.xyz", "unknown format", "ffmpeg"] {
+            assert!(text.contains(detail), "{text}");
+        }
+        assert_eq!(
+            Lang::En.error(&all[1]),
+            "song.xyz could not be read as audio: unknown format. Install ffmpeg to read more \
+             formats"
+        );
+        let text = Lang::Ko.error(&all[6]);
+        for detail in ["https://example.invalid/model", "timeout"] {
+            assert!(text.contains(detail), "{text}");
+        }
+    }
+
+    #[test]
+    fn every_warning_is_said_in_both_languages() {
+        let warnings = [
+            Warning::NoLanguageSetting {
+                language: "ko".into(),
+            },
+            Warning::FaintNotesDropped { count: 2 },
+            Warning::NoNotes,
+            Warning::TooFewBeats { bpm: 120.0 },
+            Warning::FollowsBeats,
+            Warning::Unsteady { residual_ms: 35.0 },
+            Warning::UnsureTempo {
+                bpm: 96.0,
+                agreement: 0.7,
+            },
+        ];
+        for warning in &warnings {
+            let korean = Lang::Ko.warning(warning);
+            assert!(has_korean(&korean), "{korean}");
+            let english = Lang::En.warning(warning);
+            assert!(!has_korean(&english) && !english.is_empty(), "{english}");
+        }
+    }
+
+    #[test]
+    fn every_step_is_said_in_both_languages() {
+        let steps = [
+            Step::Reading {
+                file: "song.mp3".into(),
+            },
+            Step::Downloading(NoteModel::Medium.spec()),
+            Step::Downloading(&melokopi::models::SEPARATION),
+            Step::Downloading(&melokopi::models::BEATS),
+            Step::Separating,
+            Step::Transcribing {
+                model: NoteModel::Medium,
+                device: "cpu",
+            },
+            Step::FindingTempo,
+            Step::Writing,
+        ];
+        for step in &steps {
+            let korean = Lang::Ko.step(step);
+            assert!(has_korean(&korean), "{korean}");
+            let english = Lang::En.step(step);
+            assert!(!has_korean(&english) && !english.is_empty(), "{english}");
         }
     }
 }

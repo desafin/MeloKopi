@@ -61,7 +61,9 @@ struct Job {
 /// How the last conversion ended.
 enum Ended {
     Finished(Box<Outcome>),
-    Failed(String),
+    /// With what went wrong, or without if the conversion broke off and could not say. Kept
+    /// as it is, so that it is told in the language the window has now.
+    Failed(Option<pipeline::Error>),
     Cancelled,
 }
 
@@ -262,7 +264,7 @@ impl App {
                     self.ended = Some(match *result {
                         Ok(outcome) => Ended::Finished(Box::new(outcome)),
                         Err(pipeline::Error::Cancelled) => Ended::Cancelled,
-                        Err(error) => Ended::Failed(self.lang.error(&error)),
+                        Err(error) => Ended::Failed(Some(error)),
                     });
                     self.job = None;
                     self.reveal = true;
@@ -270,7 +272,7 @@ impl App {
                 }
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => {
-                    self.ended = Some(Ended::Failed(self.lang.crashed().into()));
+                    self.ended = Some(Ended::Failed(None));
                     self.job = None;
                     self.reveal = true;
                     return;
@@ -560,7 +562,10 @@ impl App {
                 Ended::Failed(reason) => {
                     let title = egui::RichText::new(lang.failed()).size(18.0).strong();
                     ui.label(title.color(ui.visuals().error_fg_color));
-                    ui.label(reason);
+                    ui.label(match reason {
+                        Some(error) => lang.error(error),
+                        None => lang.crashed().into(),
+                    });
                 }
                 Ended::Finished(outcome) => {
                     ui.horizontal(|ui| {

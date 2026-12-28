@@ -24,11 +24,11 @@ pub const SAMPLE_RATE: u32 = 44100;
 pub enum AudioError {
     #[error("Input file not found: {0}")]
     NotFound(PathBuf),
-    #[error("{name} could not be read as audio: {reason}{hint}")]
+    #[error("{name} could not be read as audio: {reason}. {hint}")]
     Unreadable {
         name: String,
         reason: String,
-        hint: &'static str,
+        hint: Remedy,
     },
     #[error("{0} contains no audio")]
     Empty(String),
@@ -36,6 +36,24 @@ pub enum AudioError {
     Ffmpeg { name: String, detail: String },
     #[error("Could not write {path}: {reason}")]
     Write { path: PathBuf, reason: String },
+}
+
+/// What helps when a file cannot be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Remedy {
+    /// ffmpeg reads more formats than MeloKopi does by itself.
+    Ffmpeg,
+    /// The file has more than two channels: ffmpeg folds them down, or the user does.
+    FfmpegOrStereo,
+}
+
+impl std::fmt::Display for Remedy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Remedy::Ffmpeg => "Install ffmpeg to read more formats",
+            Remedy::FfmpegOrStereo => "Install ffmpeg to read it, or convert it to stereo first",
+        })
+    }
 }
 
 /// A stereo recording at [`SAMPLE_RATE`].
@@ -98,7 +116,7 @@ pub fn decode(path: &Path) -> Result<Audio, AudioError> {
                 return Err(AudioError::Unreadable {
                     name,
                     reason: "it has more than two channels".into(),
-                    hint: ". Install ffmpeg to read it, or convert it to stereo first",
+                    hint: Remedy::FfmpegOrStereo,
                 });
             }
         },
@@ -108,7 +126,7 @@ pub fn decode(path: &Path) -> Result<Audio, AudioError> {
                 return Err(AudioError::Unreadable {
                     name,
                     reason,
-                    hint: ". Install ffmpeg to read more formats",
+                    hint: Remedy::Ffmpeg,
                 });
             }
         },
