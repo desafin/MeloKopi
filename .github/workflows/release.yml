@@ -1,0 +1,70 @@
+name: Release
+
+# Pushing a tag like v0.2.0 builds the programs and puts them into a draft release.
+# The draft is published by hand, after a look at what it contains.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.untested }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 24.04 has glibc 2.39. The prebuilt ONNX Runtime needs 2.38, so nothing
+          # older can be supported.
+          - { name: linux-x86_64, os: ubuntu-24.04, untested: false }
+          # Nobody has run these two yet. They are built so that someone can try them.
+          - { name: windows-x86_64, os: windows-latest, untested: true }
+          - { name: macos-arm64, os: macos-latest, untested: true }
+    steps:
+      - uses: actions/checkout@v4
+      # The compiler the programs were tested with, the same as in ci.yml.
+      - uses: dtolnay/rust-toolchain@1.95.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p melokopi -p melokopi-gui
+      - name: Package
+        shell: bash
+        run: |
+          folder="melokopi-${GITHUB_REF_NAME}-${{ matrix.name }}"
+          mkdir "$folder"
+          cp README.md LICENSE THIRD_PARTY_NOTICES.md "$folder/"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp target/release/melokopi.exe target/release/melokopi-gui.exe "$folder/"
+            7z a "$folder.zip" "$folder"
+          else
+            cp target/release/melokopi target/release/melokopi-gui "$folder/"
+            tar -czf "$folder.tar.gz" "$folder"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            melokopi-*.tar.gz
+            melokopi-*.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
+            --title "MeloKopi ${GITHUB_REF_NAME#v}" --generate-notes melokopi-*

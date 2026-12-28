@@ -1,0 +1,26 @@
+[package]
+name = "melokopi-gui"
+description = "The MeloKopi window: drop a song, get an OpenUtau project"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+melokopi = { path = "../melokopi" }
+melokopi-core = { path = "../melokopi-core" }
+# The window. Text in Korean, Japanese and Chinese is drawn with the system's own fonts.
+eframe = { version = "0.38", default-features = false, features = [
+    "accesskit",
+    "default_fonts",
+    "glow",
+    "persistence",
+    "system_fonts",
+    "wayland",
+    "x11",
+] }
+# The system's file dialogs.
+rfd = "0.18"
+# The language the window starts in.
+sys-locale = "0.3"

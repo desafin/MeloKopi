@@ -1,0 +1,21 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/desafin/MeloKopi"
+
+[workspace.dependencies]
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: fixture floats must come back as exactly the value Python wrote.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.release]
+# The programs are handed out as files: leave out what only a debugger needs.
+strip = true
+lto = "thin"
