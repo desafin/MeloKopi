@@ -133,7 +133,9 @@ static HTDEMUCS: Network = Network {
     sha256: "14d24313a6de7466e1c504bc73ee2260e7d6bf91e5fa69c6884bf3609a13fad8",
 };
 
-/// Beat This! `final0`, converted to ONNX with `tools/export/export_beat_this.py`.
+/// [Beat This!](https://github.com/CPJKU/beat_this) `final0`, converted to ONNX with
+/// `tools/export/export_beat_this.py`. Its weights are MIT licensed, so MeloKopi passes the
+/// converted file on.
 pub static BEATS: ModelSpec = ModelSpec {
     name: "beat_this-final0-1.onnx",
     title: "the Beat This! beat tracking model",
@@ -141,7 +143,7 @@ pub static BEATS: ModelSpec = ModelSpec {
     sha256: "06d4085b7bdd47e9f235d986961db6281c3e639a805abb0201ccb11956ad1b2a",
     size_mb: 81,
     license: "MIT",
-    source: "https://github.com/CPJKU/beat_this",
+    source: "https://github.com/desafin/MeloKopi/releases/tag/models-v1",
     form: Form::File,
 };
 
