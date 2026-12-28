@@ -27,7 +27,8 @@ jobs:
           - { name: macos-arm64, os: macos-latest, untested: true }
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # The compiler the programs were tested with, the same as in ci.yml.
+      - uses: dtolnay/rust-toolchain@1.95.0
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked -p melokopi -p melokopi-gui
       - name: Package
