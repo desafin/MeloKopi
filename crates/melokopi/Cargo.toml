@@ -1,0 +1,27 @@
+[package]
+name = "melokopi"
+description = "Turn the vocal melody of a song into an editable OpenUtau project (.ustx)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+melokopi-core = { path = "../melokopi-core" }
+thiserror = { workspace = true }
+serde_json = { workspace = true }
+# Signal processing around the models.
+realfft = "3.5"
+# Reading and writing audio.
+symphonia = { version = "0.6", default-features = false, features = ["all-codecs", "all-formats", "opt-simd"] }
+hound = "3.5"
+# Running the models. The prebuilt ONNX Runtime is linked statically into the program.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-rustls", "api-31"] }
+# Fetching the models on first use.
+ureq = "3.6"
+sha2 = "0.11"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+dirs = "7"
+clap = { version = "4.6", features = ["derive"] }
+ctrlc = "3"

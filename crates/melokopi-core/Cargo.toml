@@ -1,0 +1,18 @@
+[package]
+name = "melokopi-core"
+description = "The model-free parts of MeloKopi: tempo grid, phrase slicer, note placement, and the .ustx and MIDI writers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Independent readers, to check that the files MeloKopi writes mean what they should.
+yaml-rust2 = "0.13"
+midly = "0.5"
