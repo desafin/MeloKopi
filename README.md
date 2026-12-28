@@ -86,8 +86,10 @@ melokopi-out/노래/
 | 모델 | 크기 | 받는 곳 |
 | --- | --- | --- |
 | GAME (노트 추출, `medium`) | 171MB | [openvpi/GAME](https://github.com/openvpi/GAME/releases/tag/v1.0.3) 릴리스 |
-| Demucs `htdemucs` (보컬 분리) | 171MB | 이 저장소의 `models-v1` 릴리스 (ONNX로 변환한 파일) |
-| Beat This! `final0` (박자) | 83MB | 이 저장소의 `models-v1` 릴리스 (ONNX로 변환한 파일) |
+| Demucs `htdemucs` (보컬 분리) | 84MB | 원저자의 [Hugging Face 저장소](https://huggingface.co/adefossez/HTDemucs) |
+| Beat This! `final0` (박자) | 81MB | 이 저장소의 `models-v1` 릴리스 (ONNX로 변환한 파일) |
+
+Demucs의 가중치는 라이선스가 분명하지 않아서 MeloKopi가 다시 배포하지 않아요. 프로그램에는 가중치가 빠진 네트워크만 들어 있고, 원저자가 공개한 가중치 파일을 여러분의 컴퓨터에서 직접 받아 그 자리에서 합쳐요. Beat This!는 가중치까지 MIT 라이선스라서 ONNX로 변환한 파일을 이 저장소에서 배포해요.
 
 ## OpenUtau 설치
 
@@ -215,9 +217,12 @@ Python 쪽은 [uv](https://docs.astral.sh/uv/)로 준비해요. 모델을 다시
 ```bash
 uv sync
 uv run pytest                                        # Python 구현의 단위 테스트
-uv run python tools/export/export_demucs.py          # build/onnx/htdemucs.onnx
-uv run python tools/export/export_beat_this.py       # build/onnx/beat_this-final0.onnx
 uv run python tools/fixtures/make_fixtures.py        # Rust 테스트 자료 다시 만들기
+
+# 모델을 ONNX로 다시 변환할 때
+uv run --with onnx --with onnxscript python tools/export/export_beat_this.py   # build/onnx/beat_this-final0.onnx
+uv run --with onnx --with onnxscript python tools/export/export_demucs.py      # build/onnx/htdemucs.onnx
+uv run --with onnx python tools/export/pack_demucs.py build/onnx/htdemucs.onnx # 가중치를 뺀 네트워크를 crates/melokopi/assets에 기록
 ```
 
 ## 라이선스

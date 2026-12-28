@@ -35,3 +35,6 @@ samples/
 
 # A generated test tone, not a recording.
 !crates/melokopi/tests/fixtures/tone.m4a
+
+# The Demucs network without its weights; the program fetches the weights from their author.
+!crates/melokopi/assets/htdemucs.onnx

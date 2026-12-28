@@ -15,6 +15,9 @@ only, so the graph returns the vocals (0) and the sum of drums, bass and other (
     uv run --with onnx --with onnxscript python tools/export/export_demucs.py \
         --out build/onnx/htdemucs.onnx
 
+The programs carry this graph without its weights, which they fetch from the author of
+Demucs. After an export, ``pack_demucs.py`` takes the weights out of the file written here.
+
 ``HTDemucsCore.forward`` follows ``demucs.htdemucs.HTDemucs.forward`` (MIT License, Copyright
 (c) Meta Platforms, Inc. and affiliates); see THIRD_PARTY_NOTICES.md.
 """
@@ -27,6 +30,7 @@ from pathlib import Path
 import numpy as np
 import onnxruntime as ort
 import torch
+from clean import clean_file
 from demucs.htdemucs import HTDemucs
 from demucs.pretrained import get_model
 from einops import rearrange
@@ -152,6 +156,7 @@ def export(model: HTDemucs, out: Path, wave: np.ndarray) -> None:
         external_data=False,
         dynamo=True,
     )
+    clean_file(out)
 
 
 def two_stems(model: HTDemucs, stems: torch.Tensor) -> np.ndarray:

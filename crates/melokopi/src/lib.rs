@@ -12,3 +12,4 @@ pub mod resample;
 pub mod runtime;
 pub mod separate;
 pub mod tempo;
+mod weights;

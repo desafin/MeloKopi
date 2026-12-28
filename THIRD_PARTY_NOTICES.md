@@ -15,16 +15,24 @@ for anything beyond a hobby:
 | Model | Used for | Downloaded from | Terms |
 | --- | --- | --- | --- |
 | GAME 1.0.3 (ONNX, small/medium/large) | Turning the vocal into notes | <https://github.com/openvpi/GAME/releases/tag/v1.0.3> | **CC BY-NC-SA 4.0**. The release notes state: "The model files apply CC BY-NC-SA 4.0 license." Non-commercial use only. |
-| Demucs `htdemucs`, converted to ONNX | Separating vocals from accompaniment | The `models-v1` release of <https://github.com/desafin/MeloKopi>. Converted by `tools/export/export_demucs.py` from the weights the `demucs` package fetches (Hugging Face hub, `adefossez/HTDemucs`) | **Unclear.** The Demucs README states: "The license of the weights is not clear: MusDB contains some data that were only usable for research purpose." Do not assume commercial use is allowed. |
-| Beat This! `final0`, converted to ONNX | Finding beats and downbeats | The `models-v1` release of <https://github.com/desafin/MeloKopi>. Converted by `tools/export/export_beat_this.py` from the checkpoint the `beat_this` package fetches (<https://cloud.cp.jku.at/index.php/s/7ik4RrBKTS273gp>) | **MIT.** The project README adds: "some of the training files are fully copyrighted or under limited Creative Commons licenses, and it is up to the user to assess whether this may impact their use case." |
+| Demucs `htdemucs` | Separating vocals from accompaniment | <https://huggingface.co/adefossez/HTDemucs>, where the author of Demucs publishes the weights (`955717e8.safetensors`). MeloKopi does not pass these weights on: each user's copy of the program fetches them from there | **Unclear.** The Demucs README states: "The license of the weights is not clear: MusDB contains some data that were only usable for research purpose. I sadly cannot help granting a license, both coming from Meta custom data, or from the original MusDB data." Do not assume commercial use is allowed. |
+| Beat This! `final0`, converted to ONNX | Finding beats and downbeats | The `models-v1` release of <https://github.com/desafin/MeloKopi>. Converted by `tools/export/export_beat_this.py` from the checkpoint the `beat_this` package fetches (<https://cloud.cp.jku.at/index.php/s/7ik4RrBKTS273gp>) | **MIT.** The project README states: "The code and the published model weights are released under the MIT license." It adds: "some of the training files are fully copyrighted or under limited Creative Commons licenses, and it is up to the user to assess whether this may impact their use case." |
 
-The two converted files hold the original weights unchanged, in the ONNX format, together
-with the network they belong to. The conversion scripts compare their output with the
-original models.
+The converted Beat This! file holds the original weights unchanged, in the ONNX format,
+together with the network they belong to. It is passed on under the MIT license of Beat This!
+printed below.
+
+The programs contain the network of Demucs without its weights
+(`crates/melokopi/assets/htdemucs.onnx`, made by `tools/export/export_demucs.py` and
+`tools/export/pack_demucs.py` from the code of Demucs). On first use they fetch the published
+weights and write them, unchanged but as 32-bit numbers, into a file next to the network.
+`pack_demucs.py` checks that the model put together this way is the exported one bit for bit,
+and the export scripts compare the output of both models with the originals.
 
 MeloKopi verifies the SHA-256 checksum of every file it downloads: of the GAME archives
-against the values GitHub reports for the release assets, of the converted models against the
-values of the files the scripts produced.
+against the values GitHub reports for the release assets, of the Demucs weights against the
+value Hugging Face reports for the file, of the converted Beat This! model against the value
+of the file the script produced.
 
 ## Code adapted into MeloKopi
 
@@ -59,9 +67,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Demucs (`crates/melokopi/src/separate.rs`, `crates/melokopi/src/dsp.rs`, `tools/export/`)
+### Demucs (`crates/melokopi/src/separate.rs`, `crates/melokopi/src/dsp.rs`, `crates/melokopi/assets/`, `tools/export/`)
 
-The network of [Demucs](https://github.com/adefossez/demucs) is run from an ONNX file. What
+The network of [Demucs](https://github.com/adefossez/demucs) is run from an ONNX file, which
+the programs carry without the weights (`crates/melokopi/assets/htdemucs.onnx`). What
 surrounds it in Demucs is written again for MeloKopi after `demucs/htdemucs.py`,
 `demucs/spec.py` and `demucs/apply.py`: the spectrogram and its inverse, and the splitting of
 a song into overlapping segments. `tools/export/export_demucs.py` contains the middle part of

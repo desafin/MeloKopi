@@ -205,7 +205,7 @@ impl Console {
                 self.finish();
                 eprintln!("[melokopi] {step}");
                 if let Step::Downloading(spec) = step {
-                    eprintln!("  The model files are licensed {}.", spec.license);
+                    eprintln!("  License of the model: {}.", spec.license);
                 }
                 self.step_started = Instant::now();
                 self.in_step = true;

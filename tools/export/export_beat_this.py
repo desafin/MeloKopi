@@ -17,6 +17,7 @@ import numpy as np
 import onnxruntime as ort
 import torch
 from beat_this.inference import load_model
+from clean import clean_file
 from rotary_embedding_torch import RotaryEmbedding
 
 #: The longest input the tracker is ever given: Beat This! cuts songs into chunks of 1500 frames.
@@ -62,6 +63,7 @@ def export(checkpoint: str, out: Path) -> None:
         external_data=False,
         dynamo=True,
     )
+    clean_file(out)
 
 
 def check(checkpoint: str, out: Path) -> float:

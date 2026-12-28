@@ -3,10 +3,13 @@
 //! No model ships with MeloKopi. Each is downloaded the first time it is needed, because the
 //! licenses of the models differ from MeloKopi's own (see `THIRD_PARTY_NOTICES.md`), and every
 //! download is checked against a pinned SHA-256 checksum before it is used.
+//!
+//! The GAME and Demucs models come from where their authors publish them. MeloKopi passes on
+//! one model only, Beat This!, whose license allows that.
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -14,6 +17,7 @@ use sha2::{Digest, Sha256};
 
 use crate::progress::Cancelled;
 use crate::runtime::ModelError;
+use crate::weights;
 
 /// A model MeloKopi can download.
 #[derive(Debug, PartialEq, Eq)]
@@ -28,9 +32,37 @@ pub struct ModelSpec {
     pub license: &'static str,
     /// Where the model comes from.
     pub source: &'static str,
-    /// The files of the model inside the downloaded zip archive. Empty when the download is
-    /// the model file itself.
-    files: &'static [&'static str],
+    form: Form,
+}
+
+/// How a download becomes a model.
+#[derive(Debug, PartialEq, Eq)]
+enum Form {
+    /// The download is the model file.
+    File,
+    /// A zip archive with these files of the model somewhere inside.
+    Archive(&'static [&'static str]),
+    /// The weights as their author publishes them, for a network MeloKopi carries.
+    Weights(&'static Network),
+}
+
+/// A network without its weights. The weights in `graph` refer to the data file next to it,
+/// which [`weights::assemble`] writes from the published weights.
+#[derive(PartialEq, Eq)]
+struct Network {
+    graph: &'static [u8],
+    graph_file: &'static str,
+    data_file: &'static str,
+    /// Which published tensor goes where in the data file.
+    layout: &'static str,
+    /// Checksum of the data file.
+    sha256: &'static str,
+}
+
+impl std::fmt::Debug for Network {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Network({})", self.graph_file)
+    }
 }
 
 const GAME_FILES: &[&str] = &[
@@ -52,7 +84,7 @@ static GAME_SMALL: ModelSpec = ModelSpec {
     size_mb: 43,
     license: GAME_LICENSE,
     source: GAME_SOURCE,
-    files: GAME_FILES,
+    form: Form::Archive(GAME_FILES),
 };
 static GAME_MEDIUM: ModelSpec = ModelSpec {
     name: "game-1.0.3-medium",
@@ -62,7 +94,7 @@ static GAME_MEDIUM: ModelSpec = ModelSpec {
     size_mb: 171,
     license: GAME_LICENSE,
     source: GAME_SOURCE,
-    files: GAME_FILES,
+    form: Form::Archive(GAME_FILES),
 };
 static GAME_LARGE: ModelSpec = ModelSpec {
     name: "game-1.0.3-large",
@@ -72,20 +104,33 @@ static GAME_LARGE: ModelSpec = ModelSpec {
     size_mb: 344,
     license: GAME_LICENSE,
     source: GAME_SOURCE,
-    files: GAME_FILES,
+    form: Form::Archive(GAME_FILES),
 };
 
-/// Demucs `htdemucs`, converted to ONNX with `tools/export/export_demucs.py`.
+/// Demucs `htdemucs`. Its author publishes the weights without a clear license, so they are
+/// fetched from there, at the revision the checksums below belong to, and put into the
+/// network on the user's computer.
 pub static SEPARATION: ModelSpec = ModelSpec {
-    name: "htdemucs-1.onnx",
+    name: "htdemucs-1",
     title: "the Demucs vocal separation model",
-    url: "https://github.com/desafin/MeloKopi/releases/download/models-v1/htdemucs.onnx",
-    sha256: "0e1862132fc785511da4d230bbaa444d25aeadc0b19507a66e41e4f4b00965f4",
-    size_mb: 171,
+    url: "https://huggingface.co/adefossez/HTDemucs/resolve/\
+          cbc8a9b1a87023b7fd74e7b3412e6321c0eab003/955717e8.safetensors",
+    sha256: "d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd",
+    size_mb: 84,
     license: "unclear; trained on data that was for research use only. Do not assume \
               commercial use is allowed",
-    source: "https://github.com/adefossez/demucs",
-    files: &[],
+    source: "https://huggingface.co/adefossez/HTDemucs",
+    form: Form::Weights(&HTDEMUCS),
+};
+
+/// The network of `htdemucs`, exported with `tools/export/export_demucs.py` and separated
+/// from its weights with `tools/export/pack_demucs.py`, which prints the checksum.
+static HTDEMUCS: Network = Network {
+    graph: include_bytes!("../assets/htdemucs.onnx"),
+    graph_file: "htdemucs.onnx",
+    data_file: "htdemucs.data",
+    layout: include_str!("../assets/htdemucs.layout"),
+    sha256: "14d24313a6de7466e1c504bc73ee2260e7d6bf91e5fa69c6884bf3609a13fad8",
 };
 
 /// Beat This! `final0`, converted to ONNX with `tools/export/export_beat_this.py`.
@@ -93,11 +138,11 @@ pub static BEATS: ModelSpec = ModelSpec {
     name: "beat_this-final0-1.onnx",
     title: "the Beat This! beat tracking model",
     url: "https://github.com/desafin/MeloKopi/releases/download/models-v1/beat_this-final0.onnx",
-    sha256: "a01d715f0bbc140983bdba0bf521fd57a9d4dacd073b04de1ee96f0c604da405",
-    size_mb: 83,
+    sha256: "06d4085b7bdd47e9f235d986961db6281c3e639a805abb0201ccb11956ad1b2a",
+    size_mb: 81,
     license: "MIT",
     source: "https://github.com/CPJKU/beat_this",
-    files: &[],
+    form: Form::File,
 };
 
 /// Size of the GAME note model. Larger is slower and more accurate.
@@ -168,22 +213,28 @@ pub fn location(spec: &ModelSpec) -> PathBuf {
 /// Whether a model is in the cache already.
 pub fn is_cached(spec: &ModelSpec) -> bool {
     let path = location(spec);
-    if spec.files.is_empty() {
-        path.is_file()
-    } else {
-        spec.files.iter().all(|file| path.join(file).is_file())
+    match spec.form {
+        Form::File => path.is_file(),
+        Form::Archive(files) => files.iter().all(|file| path.join(file).is_file()),
+        Form::Weights(network) => [network.graph_file, network.data_file]
+            .iter()
+            .all(|file| path.join(file).is_file()),
     }
 }
 
 /// The path of a model, downloading it first if it is not in the cache: the model file, or
-/// for a model of several files, the folder that holds them.
+/// for a model of several files that MeloKopi reads one by one, the folder that holds them.
 pub fn ensure(
     spec: &'static ModelSpec,
     report: &mut dyn FnMut(Fetch) -> Result<(), Cancelled>,
 ) -> Result<PathBuf, ModelError> {
     let target = location(spec);
+    let model = match spec.form {
+        Form::File | Form::Archive(_) => target.clone(),
+        Form::Weights(network) => target.join(network.graph_file),
+    };
     if is_cached(spec) {
-        return Ok(target);
+        return Ok(model);
     }
     report(Fetch::Started(spec))?;
 
@@ -196,19 +247,26 @@ pub fn ensure(
 
     let download = scratch.0.join("download");
     fetch(spec, &download, report)?;
-    let ready = if spec.files.is_empty() {
-        download
-    } else {
-        let unpacked = scratch.0.join("unpacked");
-        fs::create_dir(&unpacked).map_err(|e| write_error(&unpacked, e))?;
-        unpack(spec, &download, &unpacked)?;
-        unpacked
+    let ready = match spec.form {
+        Form::File => download,
+        Form::Archive(files) => {
+            let unpacked = scratch.0.join("unpacked");
+            fs::create_dir(&unpacked).map_err(|e| write_error(&unpacked, e))?;
+            unpack(spec, files, &download, &unpacked)?;
+            unpacked
+        }
+        Form::Weights(network) => {
+            let built = scratch.0.join("built");
+            fs::create_dir(&built).map_err(|e| write_error(&built, e))?;
+            build(spec, network, &download, &built)?;
+            built
+        }
     };
     if target.is_dir() {
         fs::remove_dir_all(&target).map_err(|e| write_error(&target, e))?;
     }
     fs::rename(&ready, &target).map_err(|e| write_error(&target, e))?;
-    Ok(target)
+    Ok(model)
 }
 
 /// A folder that is removed when it goes out of scope.
@@ -274,12 +332,7 @@ fn fetch(
     }
     file.flush().map_err(|e| write_error(target, e))?;
 
-    let found: String = digest
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    if found != spec.sha256 {
+    if checksum(digest) != spec.sha256 {
         return Err(ModelError::Checksum {
             url: spec.url.into(),
         });
@@ -291,7 +344,12 @@ fn fetch(
 ///
 /// Only the files MeloKopi knows by name are written, each directly into `destination`, so
 /// nothing in the archive can end up anywhere else.
-fn unpack(spec: &ModelSpec, archive: &Path, destination: &Path) -> Result<(), ModelError> {
+fn unpack(
+    spec: &ModelSpec,
+    files: &[&str],
+    archive: &Path,
+    destination: &Path,
+) -> Result<(), ModelError> {
     let broken = |reason: String| {
         ModelError::Archive(format!(
             "The archive from {} cannot be used: {reason}",
@@ -311,8 +369,7 @@ fn unpack(spec: &ModelSpec, archive: &Path, destination: &Path) -> Result<(), Mo
         let Some(path) = entry.enclosed_name() else {
             return Err(broken(format!("unsafe path {:?}", entry.name())));
         };
-        let wanted = spec
-            .files
+        let wanted = files
             .iter()
             .find(|&&file| path.file_name().is_some_and(|n| n == file));
         if let Some(&wanted) = wanted {
@@ -322,7 +379,7 @@ fn unpack(spec: &ModelSpec, archive: &Path, destination: &Path) -> Result<(), Mo
     }
     let Some(found) = folders
         .into_values()
-        .find(|files| files.len() == spec.files.len())
+        .find(|found| found.len() == files.len())
     else {
         return Err(broken("it does not contain the model".into()));
     };
@@ -335,9 +392,52 @@ fn unpack(spec: &ModelSpec, archive: &Path, destination: &Path) -> Result<(), Mo
     Ok(())
 }
 
+/// Write a network and, from the downloaded `published` weights, its data file.
+fn build(
+    spec: &ModelSpec,
+    network: &Network,
+    published: &Path,
+    destination: &Path,
+) -> Result<(), ModelError> {
+    let unusable = |reason: String| {
+        ModelError::Archive(format!(
+            "The weights from {} cannot be used: {reason}",
+            spec.url
+        ))
+    };
+    let graph = destination.join(network.graph_file);
+    fs::write(&graph, network.graph).map_err(|e| write_error(&graph, e))?;
+
+    let data = destination.join(network.data_file);
+    let mut source = File::open(published).map_err(|e| unusable(e.to_string()))?;
+    let mut out = BufWriter::new(File::create(&data).map_err(|e| write_error(&data, e))?);
+    let found = match weights::assemble(&mut source, network.layout, &mut out) {
+        Ok(found) => found,
+        Err(weights::Problem::Weights(reason)) => return Err(unusable(reason)),
+        Err(weights::Problem::Write(error)) => return Err(write_error(&data, error)),
+    };
+    out.flush().map_err(|e| write_error(&data, e))?;
+    if found != network.sha256 {
+        return Err(unusable(
+            "they do not give the model MeloKopi was made for".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// A finished checksum the way it is written down: 64 hexadecimal digits.
+pub(crate) fn checksum(digest: Sha256) -> String {
+    digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::weights::tests::{halves, safetensors};
 
     fn archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -358,7 +458,7 @@ mod tests {
             size_mb: 1,
             license: "none",
             source: "nowhere",
-            files,
+            form: Form::Archive(files),
         }
     }
 
@@ -380,7 +480,7 @@ mod tests {
         fs::write(&zip, bytes).unwrap();
         let out = folder.0.join("out");
         fs::create_dir(&out).unwrap();
-        let result = unpack(&spec(files), &zip, &out);
+        let result = unpack(&spec(files), files, &zip, &out);
         (folder, result)
     }
 
@@ -427,6 +527,72 @@ mod tests {
         assert!(matches!(result, Err(ModelError::Archive(_))), "{result:?}");
         assert!(!folder.0.join("a.onnx").exists());
         assert!(!folder.0.parent().unwrap().join("a.onnx").exists());
+    }
+
+    fn network(sha256: &'static str) -> Network {
+        Network {
+            graph: b"the network",
+            graph_file: "net.onnx",
+            data_file: "net.data",
+            layout: "matrix t\nbias\n",
+            sha256,
+        }
+    }
+
+    fn published(folder: &Scratch) -> PathBuf {
+        let path = folder.0.join("published.safetensors");
+        let file = safetensors(&[
+            ("bias", "F16", &[1], halves(&[0xc000])),
+            ("matrix", "F16", &[1, 2], halves(&[0x3c00, 0x4000])),
+        ]);
+        fs::write(&path, file).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_network_gets_its_weights_from_the_published_file() {
+        let folder = scratch("build");
+        let weights = published(&folder);
+        // 1, 2 and -2 as 32-bit floats.
+        let data: Vec<u8> = [1.0f32, 2.0, -2.0]
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect();
+        let sha256: &'static str = checksum(Sha256::new().chain_update(&data)).leak();
+
+        build(&spec(&[]), &network(sha256), &weights, &folder.0).unwrap();
+        assert_eq!(fs::read(folder.0.join("net.onnx")).unwrap(), b"the network");
+        assert_eq!(fs::read(folder.0.join("net.data")).unwrap(), data);
+    }
+
+    #[test]
+    fn weights_that_give_another_model_are_refused() {
+        let folder = scratch("other");
+        let weights = published(&folder);
+        let result = build(&spec(&[]), &network("0000"), &weights, &folder.0);
+        assert!(matches!(result, Err(ModelError::Archive(_))), "{result:?}");
+
+        let garbage = folder.0.join("garbage");
+        fs::write(&garbage, b"not weights").unwrap();
+        let result = build(&spec(&[]), &network("0000"), &garbage, &folder.0);
+        assert!(matches!(result, Err(ModelError::Archive(_))), "{result:?}");
+    }
+
+    #[test]
+    fn the_demucs_network_and_its_layout_belong_together() {
+        let layout = HTDEMUCS.layout;
+        assert_eq!(layout.lines().count(), 533);
+        assert!(layout.lines().all(|line| !line.trim().is_empty()));
+        // Every weight of the network points into the data file, and none is inside it:
+        // the network is a small fraction of the 168 MB the weights take.
+        let name = HTDEMUCS.data_file.as_bytes();
+        let references = HTDEMUCS
+            .graph
+            .windows(name.len())
+            .filter(|window| *window == name)
+            .count();
+        assert_eq!(references, layout.lines().count());
+        assert!(HTDEMUCS.graph.len() < 1_000_000);
     }
 
     #[test]
