@@ -122,7 +122,7 @@ impl App {
                 .and_then(|c| Lang::from_code(&c))
                 .unwrap_or_else(Lang::of_system),
             input: None,
-            output_dir: None,
+            output_dir: remembered_folder(saved(SAVE_FOLDER)),
             song_language,
             solo_vocal: false,
             midi: saved("midi").is_some_and(|value| value == "true"),
@@ -667,7 +667,26 @@ impl eframe::App for App {
         );
         storage.set_string("midi", self.midi.to_string());
         storage.set_string("model", self.model.name().into());
+        storage.set_string(SAVE_FOLDER, folder_to_remember(self.output_dir.as_deref()));
     }
+}
+
+/// The name the chosen folder is remembered under between sessions.
+const SAVE_FOLDER: &str = "output_dir";
+
+/// What is written down of the chosen folder: its path, or nothing for "next to the song".
+fn folder_to_remember(chosen: Option<&Path>) -> String {
+    chosen.and_then(Path::to_str).unwrap_or_default().into()
+}
+
+/// The folder chosen in an earlier session, if it is still there. A folder that is gone,
+/// such as one on a drive that is not plugged in, is forgotten, and the projects go next to
+/// the song again.
+fn remembered_folder(saved: Option<String>) -> Option<PathBuf> {
+    saved
+        .filter(|folder| !folder.is_empty())
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_dir())
 }
 
 /// Show a folder in the system's file manager.
@@ -678,4 +697,41 @@ fn open_folder(folder: &Path) {
         "xdg-open"
     };
     let _ = std::process::Command::new(program).arg(folder).spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_that_is_still_there_is_remembered() {
+        let folder = std::env::temp_dir();
+        let saved = folder_to_remember(Some(&folder));
+        assert_eq!(remembered_folder(Some(saved)), Some(folder));
+    }
+
+    #[test]
+    fn a_folder_that_is_gone_is_forgotten() {
+        let gone = std::env::temp_dir().join("melokopi-no-such-folder-7f3a");
+        assert!(!gone.exists());
+        assert_eq!(
+            remembered_folder(Some(folder_to_remember(Some(&gone)))),
+            None
+        );
+    }
+
+    #[test]
+    fn nothing_saved_means_next_to_the_song() {
+        assert_eq!(remembered_folder(None), None);
+        assert_eq!(remembered_folder(Some(folder_to_remember(None))), None);
+    }
+
+    #[test]
+    fn a_file_is_not_a_folder_to_save_to() {
+        let file = std::env::current_exe().unwrap();
+        assert_eq!(
+            remembered_folder(Some(folder_to_remember(Some(&file)))),
+            None
+        );
+    }
 }
